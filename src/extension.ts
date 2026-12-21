@@ -24,6 +24,7 @@ import { FlexVaultScmProvider } from './scm/provider';
 import { ContextKeys } from './state/contextKeys';
 import { FetchCoordinator } from './state/fetchCoordinator';
 import { RecoveryManager } from './state/recovery';
+import { LEDGER_GLOB, LedgerWatch } from './state/ledgerWatch';
 import { StatusCache } from './state/statusCache';
 import { Log } from './ui/log';
 import { StatusBar } from './ui/statusBar';
@@ -75,6 +76,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // events while the repo stays unreadable) don't stack duplicate popups.
   let statusErrorNotified = false;
 
+  // Mirrors the runner's mutation queue, for watchers that defer to it.
+  let cliBusy = false;
   const runner = new CliRunner({
     binary: () => discovery.locate().path,
     cwd: () => roots.primary()?.path,
@@ -83,6 +86,7 @@ export function activate(context: vscode.ExtensionContext): void {
     versionGuard,
     log,
     onBusyChanged: (busy) => {
+      cliBusy = busy;
       void contextKeys.setBusy(busy);
       scmProvider?.setBusy(busy);
       // History only moves on a write command, so refresh once the mutation
@@ -183,6 +187,32 @@ export function activate(context: vscode.ExtensionContext): void {
       log,
     );
     rootSubscriptions.push(otherEdits, vscode.window.registerFileDecorationProvider(otherEdits));
+
+    const ledgerWatch = new LedgerWatch({
+      subscribe: (onEvent) => {
+        const watcher = vscode.workspace.createFileSystemWatcher(
+          new vscode.RelativePattern(rootUri, LEDGER_GLOB),
+        );
+        const subs = [
+          watcher.onDidCreate(onEvent),
+          watcher.onDidChange(onEvent),
+          watcher.onDidDelete(onEvent),
+        ];
+        return () => {
+          subs.forEach((d) => d.dispose());
+          watcher.dispose();
+        };
+      },
+      isBusy: () => cliBusy,
+      onLedgerChanged: () => {
+        log?.debug('A branch ledger changed outside the extension; refreshing.');
+        statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
+        historyProvider.refresh();
+        branchProvider.refresh();
+        compareProvider.refresh();
+      },
+    });
+    rootSubscriptions.push(ledgerWatch);
     rootSubscriptions.push(
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('flexvault.showOtherWorkspaceEdits')) {
