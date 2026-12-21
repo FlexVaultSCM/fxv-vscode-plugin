@@ -19,6 +19,7 @@ import { BranchTreeProvider } from './providers/branchTree';
 import type { CompareFileElement } from './providers/compareItems';
 import { CompareTreeProvider } from './providers/compareTree';
 import { FlexVaultDecorationProvider } from './scm/decorations';
+import { OtherEditsDecorationProvider } from './scm/otherEdits';
 import { FlexVaultScmProvider } from './scm/provider';
 import { ContextKeys } from './state/contextKeys';
 import { FetchCoordinator } from './state/fetchCoordinator';
@@ -172,6 +173,21 @@ export function activate(context: vscode.ExtensionContext): void {
     decorationProvider = new FlexVaultDecorationProvider();
     rootSubscriptions.push(vscode.window.registerFileDecorationProvider(decorationProvider));
 
+    const otherEdits = new OtherEditsDecorationProvider(
+      fxv,
+      primary.path,
+      () => booleanSetting('showOtherWorkspaceEdits', true),
+      log,
+    );
+    rootSubscriptions.push(otherEdits, vscode.window.registerFileDecorationProvider(otherEdits));
+    rootSubscriptions.push(
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('flexvault.showOtherWorkspaceEdits')) {
+          void otherEdits.refresh();
+        }
+      }),
+    );
+
     statusCache = new StatusCache(fxv, rootUri, {
       getDebounceMs: () => numberSetting('refreshDebounceMs', 300),
       isWatchEnabled: () => booleanSetting('watchEnabled', true),
@@ -216,6 +232,7 @@ export function activate(context: vscode.ExtensionContext): void {
     rootSubscriptions.push(
       statusCache.onDidChangeStatus((status) => {
         decorationProvider?.update(status, rootUri);
+        void otherEdits.refresh();
         void contextKeys.updateFromStatus(status);
         if (status) {
           scmProvider?.setError(false);

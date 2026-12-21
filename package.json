@@ -746,6 +746,11 @@
           "default": "info",
           "scope": "window",
           "description": "Verbosity of the FlexVault output channel."
+        },
+        "flexvault.showOtherWorkspaceEdits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mark files that other workspaces have changed in unpublished drafts, as reported by fxv edits. Needs a repository whose workspaces share edit state (not local-only or file://)."
         }
       }
     },
@@ -798,6 +803,16 @@
           "dark": "#8C8C8C",
           "highContrast": "#A7A8A9",
           "highContrastLight": "#8e8e90"
+        }
+      },
+      {
+        "id": "flexvault.otherEditsResourceForeground",
+        "description": "Color for files other FlexVault workspaces are editing in unpublished drafts.",
+        "defaults": {
+          "light": "#6f42c1",
+          "dark": "#b180d7",
+          "highContrast": "#b180d7",
+          "highContrastLight": "#6f42c1"
         }
       }
     ]

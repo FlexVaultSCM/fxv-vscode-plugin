@@ -291,6 +291,19 @@ describe('FxvCommands', () => {
     });
   });
 
+  it('builds edits, polling form included', async () => {
+    expect(await argvOf((fxv) => fxv.edits())).toEqual({
+      argv: ['edits'],
+      commandClass: 'read',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.edits({ skipRemoteUpdate: true }))).toEqual({
+      argv: ['edits', '--skip-remote-update'],
+      commandClass: 'read',
+      envelope: true,
+    });
+  });
+
   it('builds retire, restore and rename', async () => {
     expect(await argvOf((fxv) => fxv.branchRetire('alice/old'))).toEqual({
       argv: ['branch', 'retire'],

@@ -9,6 +9,7 @@ import type {
 } from './branchTypes';
 import type { CliRunner, RawResult, RunOptions, RunResult } from './runner';
 import type { DiffPayload } from './diffTypes';
+import type { EditsPayload } from './editsTypes';
 
 export interface IntegrationRegisterOptions {
   /** Workspace path to associate the registration with. */
@@ -280,6 +281,22 @@ export class FxvCommands {
       { argv: ['logout'], commandClass: 'write', envelope: true },
       run,
     );
+  }
+
+  /**
+   * Other workspaces' unpublished edits under the workspace root, as
+   * `fxv edits`. `skipRemoteUpdate` reads the listing the last fetch kept and
+   * sends no request, which is what polling should use.
+   */
+  edits(
+    options: { skipRemoteUpdate?: boolean } = {},
+    run: RunOptions = {},
+  ): Promise<RunResult<EditsPayload>> {
+    const argv = ['edits'];
+    if (options.skipRemoteUpdate) {
+      argv.push('--skip-remote-update');
+    }
+    return this.runner.runJson<EditsPayload>({ argv, commandClass: 'read', envelope: true }, run);
   }
 
   /**
