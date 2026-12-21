@@ -42,3 +42,19 @@ export interface BranchNewPayload {
   readonly source_revision?: string;
   readonly switched: boolean;
 }
+
+/** `branch-retire` and `branch-restore`: the same shape, `retired` telling which. */
+export interface BranchRetirePayload {
+  readonly branch: string;
+  readonly retired: boolean;
+  /** False when the branch was already in the requested state. */
+  readonly changed: boolean;
+  readonly published: boolean;
+}
+
+export interface BranchRenamePayload {
+  readonly branch: string;
+  readonly previous_branch: string;
+  readonly changed: boolean;
+  readonly published: boolean;
+}

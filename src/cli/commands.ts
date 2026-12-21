@@ -4,6 +4,8 @@ import type {
   BranchListPayload,
   BranchNewOptions,
   BranchNewPayload,
+  BranchRenamePayload,
+  BranchRetirePayload,
 } from './branchTypes';
 import type { CliRunner, RawResult, RunOptions, RunResult } from './runner';
 
@@ -35,6 +37,8 @@ export type {
   BranchListPayload,
   BranchNewOptions,
   BranchNewPayload,
+  BranchRenamePayload,
+  BranchRetirePayload,
 };
 
 /**
@@ -323,6 +327,40 @@ export class FxvCommands {
     }
     return this.runner.runJson<BranchNewPayload>(
       { argv, positionals: [options.name], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  /** `force` is required for a global branch, which retiring hides from everyone. */
+  branchRetire(
+    branch: string,
+    force = false,
+    run: RunOptions = {},
+  ): Promise<RunResult<BranchRetirePayload>> {
+    const argv = force ? ['branch', 'retire', '--force'] : ['branch', 'retire'];
+    return this.runner.runJson<BranchRetirePayload>(
+      { argv, positionals: [branch], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  branchRestore(branch: string, run: RunOptions = {}): Promise<RunResult<BranchRetirePayload>> {
+    return this.runner.runJson<BranchRetirePayload>(
+      { argv: ['branch', 'restore'], positionals: [branch], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  /** `force` is required for a global branch, which everyone refers to by name. */
+  branchRename(
+    branch: string,
+    newName: string,
+    force = false,
+    run: RunOptions = {},
+  ): Promise<RunResult<BranchRenamePayload>> {
+    const argv = force ? ['branch', 'rename', '--force'] : ['branch', 'rename'];
+    return this.runner.runJson<BranchRenamePayload>(
+      { argv, positionals: [branch, newName], commandClass: 'write', envelope: true },
       run,
     );
   }

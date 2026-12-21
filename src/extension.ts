@@ -14,6 +14,8 @@ import { ContentCache } from './providers/contentCache';
 import { FxvContentProvider, FXV_SCHEME } from './providers/contentProvider';
 import type { HistoryTreeElement } from './providers/historyItems';
 import { HistoryTreeProvider, type HistoryFilter } from './providers/historyTree';
+import type { BranchElement } from './providers/branchItems';
+import { BranchTreeProvider } from './providers/branchTree';
 import { FlexVaultDecorationProvider } from './scm/decorations';
 import { FlexVaultScmProvider } from './scm/provider';
 import { ContextKeys } from './state/contextKeys';
@@ -84,6 +86,7 @@ export function activate(context: vscode.ExtensionContext): void {
       // queue drains rather than on every debounced status read.
       if (!busy) {
         historyProvider.refresh();
+        branchProvider.refresh();
       }
     },
     onPossiblyInterrupted: (reason) => {
@@ -111,6 +114,12 @@ export function activate(context: vscode.ExtensionContext): void {
   historyTreeView.description = historyFilterDescription(normalizedFilter);
   context.subscriptions.push(historyProvider, historyTreeView);
 
+  const branchProvider = new BranchTreeProvider(fxv, log);
+  const branchTreeView = vscode.window.createTreeView<BranchElement>('flexvaultBranches', {
+    treeDataProvider: branchProvider,
+  });
+  context.subscriptions.push(branchProvider, branchTreeView);
+
   const teardownRoot = () => {
     for (const d of rootSubscriptions) {
       d.dispose();
@@ -136,6 +145,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // and statusCache below; without this it keeps showing the previous
     // root's commits until some unrelated event happens to trigger a refresh.
     historyProvider.refresh();
+    branchProvider.refresh();
 
     if (!primary) {
       void contextKeys.setEnabled(false);
@@ -267,6 +277,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (payload.bytes_downloaded > 0) {
           statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
           historyProvider.refresh();
+          branchProvider.refresh();
         }
       },
       onFetchError: (err) => {
@@ -351,6 +362,8 @@ export function activate(context: vscode.ExtensionContext): void {
       contentCache,
       historyTreeView,
       historyProvider,
+      branchTreeView,
+      branchProvider,
       log,
       context,
       rootUri: roots.primary() ? vscode.Uri.file(roots.primary()!.path) : undefined,

@@ -1,7 +1,16 @@
 import * as vscode from 'vscode';
 
 import { loginCommand, logoutCommand } from './auth';
-import { branchNewCommand, branchSwitchCommand } from './branch';
+import {
+  branchCopyNameCommand,
+  branchFilterCommand,
+  branchNewCommand,
+  branchRenameCommand,
+  branchRestoreCommand,
+  branchRetireCommand,
+  branchSwitchCommand,
+  branchSwitchToCommand,
+} from './branch';
 import { clearCacheCommand, diffAgainstBaseCommand } from './diff';
 import { gotoCommand } from './goto';
 import {
@@ -61,6 +70,34 @@ export function registerCommands(ctxProvider: () => CommandContext): vscode.Disp
     vscode.commands.registerCommand('flexvault.branchNew', async (...args: unknown[]) => {
       const name = typeof args[0] === 'string' ? args[0] : undefined;
       await branchNewCommand(ctxProvider(), name);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchSwitchTo', async (...args: unknown[]) => {
+      await branchSwitchToCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchCopyName', async (...args: unknown[]) => {
+      await branchCopyNameCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchRetire', async (...args: unknown[]) => {
+      await branchRetireCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchRestore', async (...args: unknown[]) => {
+      await branchRestoreCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchRename', async (...args: unknown[]) => {
+      await branchRenameCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchFilter', async () => {
+      await branchFilterCommand(ctxProvider());
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchRefresh', () => {
+      ctxProvider().branchProvider?.refresh();
     }),
 
     vscode.commands.registerCommand('flexvault.openFile', async (...args: unknown[]) => {

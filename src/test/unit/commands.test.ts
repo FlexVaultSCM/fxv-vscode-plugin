@@ -274,6 +274,38 @@ describe('FxvCommands', () => {
     });
   });
 
+  it('builds retire, restore and rename', async () => {
+    expect(await argvOf((fxv) => fxv.branchRetire('alice/old'))).toEqual({
+      argv: ['branch', 'retire'],
+      positionals: ['alice/old'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRetire('release', true))).toEqual({
+      argv: ['branch', 'retire', '--force'],
+      positionals: ['release'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRestore('alice/old'))).toEqual({
+      argv: ['branch', 'restore'],
+      positionals: ['alice/old'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRename('alice/a', 'b'))).toEqual({
+      argv: ['branch', 'rename'],
+      positionals: ['alice/a', 'b'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRename('rel', 'rel2', true))).toEqual({
+      argv: ['branch', 'rename', '--force'],
+      positionals: ['rel', 'rel2'],
+      commandClass: 'write',
+      envelope: true,
+    });
+  });
   it('builds the fetch command', async () => {
     expect(await argvOf((fxv) => fxv.fetch())).toEqual({
       argv: ['fetch'],
