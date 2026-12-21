@@ -90,6 +90,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!busy) {
         historyProvider.refresh();
         branchProvider.refresh();
+        compareProvider.refresh();
       }
     },
     onPossiblyInterrupted: (reason) => {
@@ -160,6 +161,8 @@ export function activate(context: vscode.ExtensionContext): void {
     // root's commits until some unrelated event happens to trigger a refresh.
     historyProvider.refresh();
     branchProvider.refresh();
+    // A comparison belongs to the previous root's repo.
+    compareProvider.setComparison(undefined);
 
     if (!primary) {
       void contextKeys.setEnabled(false);
@@ -308,6 +311,7 @@ export function activate(context: vscode.ExtensionContext): void {
           statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
           historyProvider.refresh();
           branchProvider.refresh();
+          compareProvider.refresh();
         }
       },
       onFetchError: (err) => {

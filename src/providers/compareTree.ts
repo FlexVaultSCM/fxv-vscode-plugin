@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 
 import type { FxvCommands } from '../cli/commands';
 import type { Logger } from '../cli/logger';
+import { branchHead } from './branchItems';
 import { getChangeKindThemeColorId, getChangeKindTooltip } from '../scm/resources';
 import {
   compareFilesFromDiff,
@@ -68,7 +69,13 @@ export class CompareTreeProvider
     if (element || !this.comparison) {
       return [];
     }
-    const comparison = this.comparison;
+    const requested = this.comparison;
+    const comparison = await this.resolveHeads(requested);
+    if (this.comparison !== requested) {
+      return [];
+    }
+    // Store the fresh heads so opened diffs and Swap use them too.
+    this.comparison = comparison;
     const result = await this.fxv.diffRevisions(comparison.left, comparison.right);
     if (this.comparison !== comparison) {
       return [];
@@ -86,6 +93,28 @@ export class CompareTreeProvider
       this.view.message = `${comparison.left} ↔ ${comparison.right}. ${compareSummary(result.payload)}`;
     }
     return compareFilesFromDiff(result.payload, comparison);
+  }
+
+  /**
+   * A comparison names branches, not fixed revisions: either side may have
+   * published since it was set, so the heads are looked up again on every
+   * refresh. A branch that has gone missing keeps its last known head.
+   */
+  private async resolveHeads(comparison: Comparison): Promise<Comparison> {
+    const list = await this.fxv.branchList({ all: true, includeRetired: true });
+    if (!list.ok) {
+      return comparison;
+    }
+    const headOf = (name: string): string | undefined => {
+      const branch = list.payload.branches.find((b) => b.branch === name);
+      return branch ? branchHead(branch) : undefined;
+    };
+    const left = headOf(comparison.leftName) ?? comparison.left;
+    const right = headOf(comparison.rightName) ?? comparison.right;
+    if (left === comparison.left && right === comparison.right) {
+      return comparison;
+    }
+    return { ...comparison, left, right };
   }
 
   getTreeItem(element: CompareFileElement): vscode.TreeItem {
