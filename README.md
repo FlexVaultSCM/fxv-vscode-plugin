@@ -91,6 +91,8 @@ Or install within VS Code:
 2. Search for `FlexVault`.
 3. Select the extension published by `flexvault` and click **Install**.
 
+To try new releases before they reach stable, click **Switch to Pre-Release Version** on the extension page. Beta builds have a patch number of 1000 or higher (for example `0.11.1000` is the beta of `0.11.0`).
+
 ---
 
 ## Extension Settings
