@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: promote-to-release
+  cancel-in-progress: false
+
 # Inputs are exposed to shell steps as env vars, never interpolated into scripts.
 env:
   INPUT_TAG: ${{ inputs.tag }}
@@ -45,6 +49,15 @@ jobs:
             echo "$TAG is not a beta (prerelease) release" >&2
             exit 1
           fi
+          # Refuse to move stable backwards: the promoted tag must be newer than the current latest release.
+          current=$(gh release view --repo "${{ github.repository }}" --json tagName --jq '.tagName' 2>/dev/null || true)
+          if [ -n "$current" ]; then
+            newest=$(printf '%s\n%s\n' "${current#v}" "${TAG#v}" | sort -V | tail -1)
+            if [ "$newest" != "${TAG#v}" ] || [ "$current" = "$TAG" ]; then
+              echo "$TAG is not newer than the current stable release $current" >&2
+              exit 1
+            fi
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +71,8 @@ jobs:
 
       - run: npm ci
 
+      # The stable VSIX is rebuilt from the beta tag rather than reusing the beta file,
+      # because the Marketplace publishes each version number only once.
       - name: Stamp stable version
         shell: bash
         env:
@@ -81,6 +96,11 @@ jobs:
         run: |
           gh release upload "$TAG" "$asset" "${asset}.sha256" \
             --clobber --repo "${{ github.repository }}"
+          # Drop the beta files so manual installs from the release page get the stable build.
+          for beta in $(gh release view "$TAG" --repo "${{ github.repository }}" --json assets \
+              --jq '.assets[].name | select(test("-beta\\.vsix(\\.sha256)?$"))'); do
+            gh release delete-asset "$TAG" "$beta" --yes --repo "${{ github.repository }}"
+          done
 
       - name: Publish to VS Code Marketplace
         shell: bash

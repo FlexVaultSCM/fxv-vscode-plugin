@@ -55,6 +55,7 @@ jobs:
 
       - run: npm ci
 
+      # Backstop: release-please sets prerelease itself, but its option only applies to 0.x versions.
       - name: Mark GitHub Release as prerelease
         env:
           GH_TOKEN: ${{ github.token }}
