@@ -282,6 +282,16 @@ export class FxvCommands {
     );
   }
 
+  /**
+   * Writes a diagnostics zip (doctor report, recent logs, redacted config)
+   * to `outputPath`, as `fxv doctor bundle --output <path>`.
+   */
+  doctorBundle(outputPath: string, run: RunOptions = {}): Promise<RunResult<unknown>> {
+    return this.runner.runJson<unknown>(
+      { argv: ['doctor', 'bundle', '--output', outputPath], commandClass: 'read', envelope: true },
+      run,
+    );
+  }
   /** Files changed between two revisions, as `fxv diff '**' <left>,<right>`. */
   diffRevisions(
     left: string,

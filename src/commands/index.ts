@@ -34,6 +34,7 @@ import {
   compareOpenFileCommand,
   compareSwapCommand,
 } from './compare';
+import { diagnosticsBundleCommand } from './diagnostics';
 import type { CompareFileElement } from '../providers/compareItems';
 
 export type { CommandContext } from './types';
@@ -125,6 +126,10 @@ export function registerCommands(ctxProvider: () => CommandContext): vscode.Disp
 
     vscode.commands.registerCommand('flexvault.compareRefresh', () => {
       ctxProvider().compareProvider?.refresh();
+    }),
+
+    vscode.commands.registerCommand('flexvault.diagnosticsBundle', async () => {
+      await diagnosticsBundleCommand(ctxProvider());
     }),
 
     vscode.commands.registerCommand('flexvault.openFile', async (...args: unknown[]) => {
