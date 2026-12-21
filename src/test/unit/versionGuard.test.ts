@@ -34,6 +34,8 @@ describe('the program version gate', () => {
   it('blocks below the floor and points at the CLI', () => {
     const verdict = guard().checkProgram(belowFloorStr);
     expect(verdict).toMatchObject({ ok: false, problem: 'below-floor', remedy: 'upgrade-cli' });
+    // 0.13.x has no `fxv edits`.
+    expect(guard().checkProgram('0.13.3').ok).toBe(false);
     expect(guard().checkProgram('0.0.1')).toMatchObject({
       ok: false,
       problem: 'below-floor',

@@ -47,7 +47,8 @@ function compare(left: SemVer, right: SemVer): number {
  * belongs in the release checklist for every CLI minor.
  */
 export const SUPPORTED_CLI_RANGE: VersionRange = {
-  floor: { major: 0, minor: 11, patch: 0 },
+  // `fxv edits` (other workspaces' edit badges) first shipped in 0.14.0.
+  floor: { major: 0, minor: 14, patch: 0 },
   ceiling: { major: 2, minor: 0, patch: 0 },
 };
 
