@@ -274,6 +274,15 @@ describe('FxvCommands', () => {
     });
   });
 
+  it('builds a two-revision diff with the glob and spec as positionals', async () => {
+    expect(await argvOf((fxv) => fxv.diffRevisions('main.0', 'feat.1'))).toEqual({
+      argv: ['diff'],
+      positionals: ['**', 'main.0,feat.1'],
+      commandClass: 'read',
+      envelope: true,
+    });
+  });
+
   it('builds retire, restore and rename', async () => {
     expect(await argvOf((fxv) => fxv.branchRetire('alice/old'))).toEqual({
       argv: ['branch', 'retire'],

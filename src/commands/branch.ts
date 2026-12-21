@@ -190,7 +190,7 @@ export async function branchNewCommand(
 }
 
 /** Accepts a Branches view element or a bare branch name. */
-function branchFromArg(arg: unknown): BranchInfo | undefined {
+export function branchFromArg(arg: unknown): BranchInfo | undefined {
   if (typeof arg === 'object' && arg !== null && 'branch' in arg) {
     const inner = (arg as { branch: unknown }).branch;
     if (typeof inner === 'object' && inner !== null && 'branch_type' in inner) {
@@ -317,8 +317,7 @@ export async function branchRenameCommand(ctx: CommandContext, arg: unknown): Pr
     return;
   }
   // A user branch's name carries its owner prefix; offer only the part after it.
-  const ownerPrefix =
-    branch.branch_type === 'user' && branch.owner ? `${branch.owner}/` : '';
+  const ownerPrefix = branch.branch_type === 'user' && branch.owner ? `${branch.owner}/` : '';
   const shortName = branch.branch.startsWith(ownerPrefix)
     ? branch.branch.slice(ownerPrefix.length)
     : branch.branch;
@@ -346,7 +345,8 @@ export async function branchRenameCommand(ctx: CommandContext, arg: unknown): Pr
       `Rename global branch '${branch.branch}' to '${newName}'?`,
       {
         modal: true,
-        detail: 'Everyone refers to a global branch by name, so this changes it for every workspace.',
+        detail:
+          'Everyone refers to a global branch by name, so this changes it for every workspace.',
       },
       'Rename',
     );

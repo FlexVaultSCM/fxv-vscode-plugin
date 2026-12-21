@@ -28,6 +28,13 @@ import { revertCommand } from './revert';
 import { snapshotCommand } from './snapshot';
 import { syncCommand } from './sync';
 import type { CommandContext } from './types';
+import {
+  branchCompareCommand,
+  compareClearCommand,
+  compareOpenFileCommand,
+  compareSwapCommand,
+} from './compare';
+import type { CompareFileElement } from '../providers/compareItems';
 
 export type { CommandContext } from './types';
 
@@ -98,6 +105,26 @@ export function registerCommands(ctxProvider: () => CommandContext): vscode.Disp
 
     vscode.commands.registerCommand('flexvault.branchRefresh', () => {
       ctxProvider().branchProvider?.refresh();
+    }),
+
+    vscode.commands.registerCommand('flexvault.branchCompare', async (...args: unknown[]) => {
+      await branchCompareCommand(ctxProvider(), args[0]);
+    }),
+
+    vscode.commands.registerCommand('flexvault.compareOpenFile', async (...args: unknown[]) => {
+      await compareOpenFileCommand(ctxProvider(), args[0] as CompareFileElement);
+    }),
+
+    vscode.commands.registerCommand('flexvault.compareSwap', () => {
+      compareSwapCommand(ctxProvider());
+    }),
+
+    vscode.commands.registerCommand('flexvault.compareClear', () => {
+      compareClearCommand(ctxProvider());
+    }),
+
+    vscode.commands.registerCommand('flexvault.compareRefresh', () => {
+      ctxProvider().compareProvider?.refresh();
     }),
 
     vscode.commands.registerCommand('flexvault.openFile', async (...args: unknown[]) => {

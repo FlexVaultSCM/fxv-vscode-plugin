@@ -41,7 +41,10 @@ export class BranchTreeProvider
   }
 
   setFilter(filter: BranchFilter): void {
-    if (filter.showRetired !== this.filter.showRetired || filter.mineOnly !== this.filter.mineOnly) {
+    if (
+      filter.showRetired !== this.filter.showRetired ||
+      filter.mineOnly !== this.filter.mineOnly
+    ) {
       this.filter = filter;
       this.refresh();
     }
@@ -78,7 +81,10 @@ export class BranchTreeProvider
     item.tooltip = branchTooltip(element);
     item.contextValue = branchContextValue(element);
     item.iconPath = element.isCurrent
-      ? new vscode.ThemeIcon('check', new vscode.ThemeColor('gitDecoration.addedResourceForeground'))
+      ? new vscode.ThemeIcon(
+          'check',
+          new vscode.ThemeColor('gitDecoration.addedResourceForeground'),
+        )
       : element.branch.retired
         ? new vscode.ThemeIcon('archive', new vscode.ThemeColor('disabledForeground'))
         : new vscode.ThemeIcon(element.branch.branch_type === 'global' ? 'repo' : 'git-branch');

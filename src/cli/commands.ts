@@ -8,6 +8,7 @@ import type {
   BranchRetirePayload,
 } from './branchTypes';
 import type { CliRunner, RawResult, RunOptions, RunResult } from './runner';
+import type { DiffPayload } from './diffTypes';
 
 export interface IntegrationRegisterOptions {
   /** Workspace path to associate the registration with. */
@@ -281,6 +282,22 @@ export class FxvCommands {
     );
   }
 
+  /** Files changed between two revisions, as `fxv diff '**' <left>,<right>`. */
+  diffRevisions(
+    left: string,
+    right: string,
+    run: RunOptions = {},
+  ): Promise<RunResult<DiffPayload>> {
+    return this.runner.runJson<DiffPayload>(
+      {
+        argv: ['diff'],
+        positionals: ['**', `${left},${right}`],
+        commandClass: 'read',
+        envelope: true,
+      },
+      run,
+    );
+  }
   branchList(
     options: BranchListOptions = {},
     run: RunOptions = {},

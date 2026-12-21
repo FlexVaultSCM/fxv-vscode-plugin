@@ -16,6 +16,8 @@ import type { HistoryTreeElement } from './providers/historyItems';
 import { HistoryTreeProvider, type HistoryFilter } from './providers/historyTree';
 import type { BranchElement } from './providers/branchItems';
 import { BranchTreeProvider } from './providers/branchTree';
+import type { CompareFileElement } from './providers/compareItems';
+import { CompareTreeProvider } from './providers/compareTree';
 import { FlexVaultDecorationProvider } from './scm/decorations';
 import { FlexVaultScmProvider } from './scm/provider';
 import { ContextKeys } from './state/contextKeys';
@@ -119,6 +121,17 @@ export function activate(context: vscode.ExtensionContext): void {
     treeDataProvider: branchProvider,
   });
   context.subscriptions.push(branchProvider, branchTreeView);
+
+  const compareProvider = new CompareTreeProvider(
+    fxv,
+    (comparing) => void contextKeys.setComparing(comparing),
+    log,
+  );
+  const compareTreeView = vscode.window.createTreeView<CompareFileElement>('flexvaultCompare', {
+    treeDataProvider: compareProvider,
+  });
+  compareProvider.attachView(compareTreeView);
+  context.subscriptions.push(compareProvider, compareTreeView);
 
   const teardownRoot = () => {
     for (const d of rootSubscriptions) {
@@ -364,6 +377,7 @@ export function activate(context: vscode.ExtensionContext): void {
       historyProvider,
       branchTreeView,
       branchProvider,
+      compareProvider,
       log,
       context,
       rootUri: roots.primary() ? vscode.Uri.file(roots.primary()!.path) : undefined,
