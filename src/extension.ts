@@ -25,6 +25,7 @@ import { ContextKeys } from './state/contextKeys';
 import { FetchCoordinator } from './state/fetchCoordinator';
 import { RecoveryManager } from './state/recovery';
 import { LEDGER_GLOB, LedgerWatch } from './state/ledgerWatch';
+import type { StatusPayload } from './cli/types.generated';
 import { StatusCache } from './state/statusCache';
 import { Log } from './ui/log';
 import { StatusBar } from './ui/statusBar';
@@ -115,6 +116,7 @@ export function activate(context: vscode.ExtensionContext): void {
     () => numberSetting('historyLimit', 50, 1),
     log,
     normalizedFilter,
+    () => statusCache?.status,
   );
   const historyTreeView = vscode.window.createTreeView<HistoryTreeElement>('flexvaultHistory', {
     treeDataProvider: historyProvider,
@@ -122,7 +124,7 @@ export function activate(context: vscode.ExtensionContext): void {
   historyTreeView.description = historyFilterDescription(normalizedFilter);
   context.subscriptions.push(historyProvider, historyTreeView);
 
-  const branchProvider = new BranchTreeProvider(fxv, log);
+  const branchProvider = new BranchTreeProvider(fxv, log, undefined, () => statusCache?.status);
   const branchTreeView = vscode.window.createTreeView<BranchElement>('flexvaultBranches', {
     treeDataProvider: branchProvider,
   });
@@ -187,6 +189,10 @@ export function activate(context: vscode.ExtensionContext): void {
       log,
     );
     rootSubscriptions.push(otherEdits, vscode.window.registerFileDecorationProvider(otherEdits));
+    // Other workspaces' edits only change on a fetch or a publish, not on a
+    // local save, so this refreshes there rather than on every status read.
+    void otherEdits.refresh();
+    let lastHead: string | undefined;
 
     const ledgerWatch = new LedgerWatch({
       subscribe: (onEvent) => {
@@ -206,6 +212,7 @@ export function activate(context: vscode.ExtensionContext): void {
       isBusy: () => cliBusy,
       onLedgerChanged: () => {
         log?.debug('A branch ledger changed outside the extension; refreshing.');
+        void otherEdits.refresh();
         statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
         historyProvider.refresh();
         branchProvider.refresh();
@@ -265,7 +272,14 @@ export function activate(context: vscode.ExtensionContext): void {
     rootSubscriptions.push(
       statusCache.onDidChangeStatus((status) => {
         decorationProvider?.update(status, rootUri);
-        void otherEdits.refresh();
+        // History and Branches read this status rather than running their
+        // own, so they refresh when it reports a new branch or head.
+        const head = status ? headKey(status) : undefined;
+        if (head !== lastHead) {
+          lastHead = head;
+          historyProvider.refresh();
+          branchProvider.refresh();
+        }
         void contextKeys.updateFromStatus(status);
         if (status) {
           scmProvider?.setError(false);
@@ -337,6 +351,8 @@ export function activate(context: vscode.ExtensionContext): void {
       isBlocked: () => versionGuard.blocked,
       onFetchSuccess: (payload) => {
         log?.info(`Background fetch completed: ${payload.bytes_downloaded} bytes downloaded.`);
+        // Edit state moves with every fetch, even one that brings no revisions.
+        void otherEdits.refresh();
         if (payload.bytes_downloaded > 0) {
           statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
           historyProvider.refresh();
@@ -485,4 +501,9 @@ function openLink(name: LinkName): Thenable<boolean> {
 export function deactivate(): void {
   log?.info('FlexVault deactivated.');
   log = undefined;
+}
+
+/** Changes when the workspace moves to another branch or revision. */
+function headKey(status: StatusPayload): string {
+  return `${status.current_branch}\u0000${JSON.stringify(status.head_commit)}`;
 }

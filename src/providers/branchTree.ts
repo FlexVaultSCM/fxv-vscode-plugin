@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 
 import type { FxvCommands } from '../cli/commands';
 import type { Logger } from '../cli/logger';
+import type { StatusPayload } from '../cli/types.generated';
 import {
   branchContextValue,
   branchDescription,
@@ -28,6 +29,8 @@ export class BranchTreeProvider
     private readonly fxv: FxvCommands,
     private readonly log?: Logger,
     initialFilter: BranchFilter = DEFAULT_BRANCH_FILTER,
+    /** The status the extension already holds, which names the current branch. */
+    private readonly cachedStatus: () => StatusPayload | undefined = () => undefined,
   ) {
     this.filter = initialFilter;
   }
@@ -58,13 +61,16 @@ export class BranchTreeProvider
     if (element) {
       return [];
     }
+    const cached = this.cachedStatus();
     const [listResult, statusResult] = await Promise.all([
       this.fxv.branchList({
         // --mine and --all are exclusive views of the same list.
         ...(this.filter.mineOnly ? { mine: true } : { all: true }),
         includeRetired: this.filter.showRetired,
       }),
-      this.fxv.status({ skipRemoteUpdate: true, skipScan: true }),
+      cached
+        ? Promise.resolve({ ok: true as const, payload: cached, text: '' })
+        : this.fxv.status({ skipRemoteUpdate: true, skipScan: true }),
     ]);
     if (!listResult.ok) {
       this.log?.error(`Failed to list FlexVault branches: ${listResult.message}`);

@@ -70,6 +70,12 @@ export class HistoryTreeProvider
     private readonly getHistoryLimit: () => number,
     private readonly log?: Logger,
     initialFilter: HistoryFilter = 'all',
+    /**
+     * The status the extension already holds. Using it saves a full
+     * working-tree scan per refresh; the extension refreshes this view
+     * whenever that status reports a new head.
+     */
+    private readonly cachedStatus: () => StatusPayload | undefined = () => undefined,
   ) {
     this.filter = initialFilter;
   }
@@ -120,7 +126,7 @@ export class HistoryTreeProvider
 
     const [historyResult, statusResult] = await Promise.all([
       this.fxv.history(historyOptions),
-      this.fxv.status({ skipRemoteUpdate: true }),
+      this.currentStatus(),
     ]);
 
     this.currentSpec = this.resolveCurrentSpec(statusResult);
@@ -140,6 +146,14 @@ export class HistoryTreeProvider
       this.commitsBySpec.set(commit.spec, commit);
     }
     return commits;
+  }
+
+  private currentStatus(): Promise<RunResult<StatusPayload>> {
+    const cached = this.cachedStatus();
+    if (cached) {
+      return Promise.resolve({ ok: true, payload: cached, text: '' });
+    }
+    return this.fxv.status({ skipRemoteUpdate: true, skipScan: true });
   }
 
   private resolveCurrentSpec(statusResult: RunResult<StatusPayload>): string | undefined {
