@@ -30,12 +30,23 @@ jobs:
           skip-github-pull-request: ${{ github.event_name == 'push' }}
           skip-github-release: ${{ github.event_name == 'workflow_dispatch' }}
 
-  publish-vsix:
-    name: Build & attach VSIX
+  # Every release goes to the beta channel first, as fxv-core does. The Marketplace
+  # publishes a version only once and can't change it from pre-release to stable,
+  # so the beta build is stamped A.B.(1000+C) and promote-to-release.yml later
+  # publishes the same tag as A.B.C. Beta users stay on the higher-numbered build
+  # (same code) until the next beta.
+  publish-beta:
+    name: Publish beta (pre-release)
     needs: release-please
     if: needs['release-please'].outputs.release_created == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     environment: release
+    env:
+      TAG: ${{ needs['release-please'].outputs.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,53 +59,62 @@ jobs:
 
       - run: npm ci
 
-      - name: Stamp version
+      # Backstop: release-please sets prerelease itself, but its option only applies to 0.x versions.
+      - name: Mark GitHub Release as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --prerelease=true --repo "${{ github.repository }}"
+
+      - name: Stamp beta version
         shell: bash
         run: |
-          version="${{ needs['release-please'].outputs.tag_name }}"
-          clean_version="${version#v}"
-          npm version "$clean_version" --no-git-tag-version --allow-same-version
+          IFS=. read -r major minor patch <<< "${TAG#v}"
+          if [ "$patch" -ge 1000 ]; then
+            echo "Patch $patch is too large for the beta offset" >&2
+            exit 1
+          fi
+          beta_version="${major}.${minor}.$((1000 + patch))"
+          npm version "$beta_version" --no-git-tag-version --allow-same-version
+          echo "asset=flexvault-vscode-${beta_version}-beta.vsix" >> "$GITHUB_ENV"
 
       - name: Package extension
         shell: bash
         run: |
-          version="${{ needs['release-please'].outputs.tag_name }}"
-          clean_version="${version#v}"
-          asset="flexvault-vscode-${clean_version}.vsix"
-          npx vsce package --no-dependencies -o "$asset"
+          npx vsce package --pre-release --no-dependencies -o "$asset"
           sha256sum "$asset" > "${asset}.sha256"
-          echo "asset=$asset" >> "$GITHUB_ENV"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.asset }}
 
       - name: Upload assets to GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ needs['release-please'].outputs.tag_name }}" \
-            "${{ env.asset }}" \
-            "${{ env.asset }}.sha256" \
-            --clobber \
-            --repo "${{ github.repository }}"
+          gh release upload "$TAG" "$asset" "${asset}.sha256" \
+            --clobber --repo "${{ github.repository }}"
 
-      - name: Publish to VS Code Marketplace
+      - name: Publish pre-release to VS Code Marketplace
         shell: bash
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -n "$VSCE_PAT" ]; then
-            npx vsce publish --packagePath "${{ env.asset }}" --skip-duplicate
+            npx vsce publish --pre-release --packagePath "$asset" --skip-duplicate
           else
             echo "VSCE_PAT not set, skipping VS Code Marketplace publish"
           fi
 
-      - name: Publish to Open VSX
+      - name: Publish pre-release to Open VSX
         if: ${{ !cancelled() }}
         shell: bash
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [ -n "$OVSX_PAT" ]; then
-            npx ovsx publish "${{ env.asset }}" --skip-duplicate
+            npx ovsx publish "$asset" --pre-release --skip-duplicate
           else
             echo "OVSX_PAT not set, skipping Open VSX publish"
           fi

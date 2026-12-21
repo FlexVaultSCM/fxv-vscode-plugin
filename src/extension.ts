@@ -81,6 +81,11 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Mirrors the runner's mutation queue, for watchers that defer to it.
   let cliBusy = false;
+  // Set per root: refreshes status first, then the views that read it.
+  let onWritesDrained: (() => void) | undefined;
+  // False once a status read fails, so History and Branches stop trusting the
+  // last good payload and run their own status until one succeeds again.
+  let statusFresh = false;
   const runner = new CliRunner({
     binary: () => discovery.locate().path,
     cwd: () => roots.primary()?.path,
@@ -95,9 +100,13 @@ export function activate(context: vscode.ExtensionContext): void {
       // History only moves on a write command, so refresh once the mutation
       // queue drains rather than on every debounced status read.
       if (!busy) {
-        historyProvider.refresh();
-        branchProvider.refresh();
         compareProvider.refresh();
+        if (onWritesDrained) {
+          onWritesDrained();
+        } else {
+          historyProvider.refresh();
+          branchProvider.refresh();
+        }
       }
     },
     onPossiblyInterrupted: (reason) => {
@@ -118,7 +127,7 @@ export function activate(context: vscode.ExtensionContext): void {
     () => numberSetting('historyLimit', 50, 1),
     log,
     normalizedFilter,
-    () => statusCache?.status,
+    () => (statusFresh ? statusCache?.status : undefined),
   );
   const historyTreeView = vscode.window.createTreeView<HistoryTreeElement>('flexvaultHistory', {
     treeDataProvider: historyProvider,
@@ -126,7 +135,9 @@ export function activate(context: vscode.ExtensionContext): void {
   historyTreeView.description = historyFilterDescription(normalizedFilter);
   context.subscriptions.push(historyProvider, historyTreeView);
 
-  const branchProvider = new BranchTreeProvider(fxv, log, undefined, () => statusCache?.status);
+  const branchProvider = new BranchTreeProvider(fxv, log, undefined, () =>
+    statusFresh ? statusCache?.status : undefined,
+  );
   const branchTreeView = vscode.window.createTreeView<BranchElement>('flexvaultBranches', {
     treeDataProvider: branchProvider,
   });
@@ -150,6 +161,8 @@ export function activate(context: vscode.ExtensionContext): void {
     rootSubscriptions = [];
     scmProvider = undefined;
     statusCache = undefined;
+    statusFresh = false;
+    onWritesDrained = undefined;
     fetchCoordinator?.dispose();
     fetchCoordinator = undefined;
     decorationProvider?.setIgnoreChecker(undefined);
@@ -195,6 +208,23 @@ export function activate(context: vscode.ExtensionContext): void {
     // local save, so this refreshes there rather than on every status read.
     void otherEdits.refresh();
     let lastHead: string | undefined;
+    // Set while refreshStatusThenViews's status read runs; that read refreshes the views
+    // itself, so a head change it reports must not refresh them twice.
+    let drainPending = false;
+    // Reads status first, so History and Branches load once and show the new
+    // head, instead of once from the old status and again from the new one.
+    const refreshStatusThenViews = (): void => {
+      drainPending = true;
+      // A write's own follow-up status read coalesces with this one.
+      void statusCache?.refresh({ skipRemoteUpdate: true }).then((status) => {
+        drainPending = false;
+        if (!status) {
+          statusFresh = false;
+        }
+        historyProvider.refresh();
+        branchProvider.refresh();
+      });
+    };
 
     const ledgerWatch = new LedgerWatch({
       subscribe: (onEvent) => {
@@ -215,13 +245,15 @@ export function activate(context: vscode.ExtensionContext): void {
       onLedgerChanged: () => {
         log?.debug('A branch ledger changed outside the extension; refreshing.');
         void otherEdits.refresh();
-        statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
-        historyProvider.refresh();
-        branchProvider.refresh();
         compareProvider.refresh();
+        refreshStatusThenViews();
       },
     });
     rootSubscriptions.push(ledgerWatch);
+    onWritesDrained = () => {
+      ledgerWatch.ownWriteFinished();
+      refreshStatusThenViews();
+    };
     rootSubscriptions.push(
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('flexvault.showOtherWorkspaceEdits')) {
@@ -236,10 +268,12 @@ export function activate(context: vscode.ExtensionContext): void {
       getWatchExclude: () => stringArraySetting('watchExclude', []),
       log,
       onInterrupted: (error) => {
+        statusFresh = false;
         void contextKeys.setInterrupted(true);
         recoveryManager.handleInterrupted(error);
       },
       onLockContention: (msg) => {
+        statusFresh = false;
         const holder = parseLockHolder(msg);
         const description = describeLockHolder(holder);
         void vscode.window
@@ -253,6 +287,7 @@ export function activate(context: vscode.ExtensionContext): void {
           });
       },
       onStatusError: (msg, exitCode) => {
+        statusFresh = false;
         void contextKeys.setStatusError(true);
         statusBar.showError(msg);
         scmProvider?.setError(true);
@@ -278,12 +313,14 @@ export function activate(context: vscode.ExtensionContext): void {
         decorationProvider?.update(status, rootUri);
         // History and Branches read this status rather than running their
         // own, so they refresh when it reports a new branch or head.
+        const wasStale = !statusFresh;
+        statusFresh = status !== undefined;
         const head = status ? headKey(status) : undefined;
-        if (head !== lastHead) {
-          lastHead = head;
+        if ((head !== lastHead || wasStale) && !drainPending) {
           historyProvider.refresh();
           branchProvider.refresh();
         }
+        lastHead = head;
         void contextKeys.updateFromStatus(status);
         if (status) {
           scmProvider?.setError(false);
@@ -358,10 +395,8 @@ export function activate(context: vscode.ExtensionContext): void {
         // Edit state moves with every fetch, even one that brings no revisions.
         void otherEdits.refresh();
         if (payload.bytes_downloaded > 0) {
-          statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
-          historyProvider.refresh();
-          branchProvider.refresh();
           compareProvider.refresh();
+          refreshStatusThenViews();
         }
       },
       onFetchError: (err) => {

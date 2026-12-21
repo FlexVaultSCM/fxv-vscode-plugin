@@ -34,6 +34,24 @@ describe('LedgerWatch', () => {
     vi.useRealTimers();
   });
 
+  it("ignores the extension's own ledger write reported after the queue drains", () => {
+    watch.ownWriteFinished();
+    fire();
+    vi.advanceTimersByTime(200);
+    expect(changes).toBe(0);
+    vi.advanceTimersByTime(1500);
+    fire();
+    vi.advanceTimersByTime(100);
+    expect(changes).toBe(1);
+  });
+
+  it('drops a pending refresh when the extension has just refreshed after its own write', () => {
+    fire();
+    watch.ownWriteFinished();
+    vi.advanceTimersByTime(200);
+    expect(changes).toBe(0);
+  });
+
   it('refreshes once after a burst of ledger writes settles', () => {
     fire();
     fire();
