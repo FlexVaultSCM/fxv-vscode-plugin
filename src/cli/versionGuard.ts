@@ -48,7 +48,7 @@ function compare(left: SemVer, right: SemVer): number {
  */
 export const SUPPORTED_CLI_RANGE: VersionRange = {
   floor: { major: 0, minor: 11, patch: 0 },
-  ceiling: { major: 0, minor: 14, patch: 0 },
+  ceiling: { major: 2, minor: 0, patch: 0 },
 };
 
 export type ProgramProblem = 'unparsable' | 'below-floor' | 'above-ceiling';

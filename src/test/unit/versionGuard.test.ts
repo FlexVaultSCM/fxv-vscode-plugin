@@ -26,9 +26,8 @@ describe('the program version gate', () => {
   it('accepts the floor and everything below the ceiling', () => {
     expect(guard().checkProgram(floorStr).ok).toBe(true);
     expect(guard().checkProgram(`${floor.major}.${floor.minor}.${floor.patch + 5}`).ok).toBe(true);
-    for (let m = floor.minor; m < ceiling.minor; m++) {
-      expect(guard().checkProgram(`${floor.major}.${m}.0`).ok).toBe(true);
-      expect(guard().checkProgram(`${floor.major}.${m}.1`).ok).toBe(true);
+    for (const version of ['0.14.0', '0.16.1', '0.99.0', '1.0.0', '1.9.3']) {
+      expect(guard().checkProgram(version).ok).toBe(true);
     }
   });
 
@@ -64,7 +63,7 @@ describe('the program version gate', () => {
   });
 
   it('never offers the upgrade command above the ceiling, where it cannot help', () => {
-    expect(guard('win32').checkProgram('1.0.0')).toMatchObject({ upgradeCommandAvailable: false });
+    expect(guard('win32').checkProgram('2.0.0')).toMatchObject({ upgradeCommandAvailable: false });
   });
 
   it('blocks a version it cannot compare', () => {
