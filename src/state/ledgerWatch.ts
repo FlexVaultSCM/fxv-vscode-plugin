@@ -23,19 +23,26 @@ export interface LedgerWatchOptions {
    */
   readonly isBusy: () => boolean;
   readonly debounceMs?: number;
+  /**
+   * How long after the extension's own write to keep ignoring ledger events.
+   * The watcher reports that write's ledger rewrite only after the queue has
+   * drained, and the drain has already refreshed everything.
+   */
+  readonly quietAfterWriteMs?: number;
 }
 
 export class LedgerWatch {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly stop: () => void;
   private disposed = false;
+  private quietUntil = 0;
 
   constructor(private readonly options: LedgerWatchOptions) {
     this.stop = options.subscribe(() => this.onEvent());
   }
 
   private onEvent(): void {
-    if (this.disposed || this.options.isBusy()) {
+    if (this.disposed || this.options.isBusy() || Date.now() < this.quietUntil) {
       return;
     }
     if (this.timer) {
@@ -48,6 +55,15 @@ export class LedgerWatch {
         this.options.onLedgerChanged();
       }
     }, this.options.debounceMs ?? 500);
+  }
+
+  /** Call when the extension's own writes finish and it has refreshed. */
+  ownWriteFinished(): void {
+    this.quietUntil = Date.now() + (this.options.quietAfterWriteMs ?? 1500);
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
   }
 
   dispose(): void {
