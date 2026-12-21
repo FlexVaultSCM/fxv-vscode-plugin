@@ -375,6 +375,14 @@ describe('timeouts', () => {
     expect(fs.existsSync(marker)).toBe(false);
   }, 15_000);
 
+  it('lets a command opt out of the read timeout', async () => {
+    const file = script(`setTimeout(() => {}, 1500);\n`);
+    const runner = runnerFor(file, { readTimeoutSeconds: () => 1 });
+
+    const result = await runner.runJson({ ...READ, timeoutSeconds: 0 });
+    expect(result).not.toMatchObject({ failure: 'timeout' });
+  }, 15_000);
+
   it('stops waiting on a write but leaves the process running', async () => {
     const marker = path.join(workDir, 'write-marker.txt');
     const file = script(

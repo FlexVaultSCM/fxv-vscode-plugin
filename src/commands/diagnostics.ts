@@ -34,24 +34,41 @@ export async function diagnosticsBundleCommand(ctx: CommandContext): Promise<voi
     return;
   }
   const outputPath = target.fsPath;
-  // fxv refuses nothing here, but a stale file would make a failed run look successful.
-  await fs.promises.rm(outputPath, { force: true });
+  // Write beside the target and move it into place afterwards, so an existing
+  // file is only replaced by a bundle that was actually written.
+  const partialPath = `${outputPath}.${process.pid}.partial.zip`;
+  await fs.promises.rm(partialPath, { force: true });
 
   const result = await vscode.window.withProgress(
     {
       location: vscode.ProgressLocation.Notification,
       title: 'Collecting FlexVault diagnostics...',
+      cancellable: true,
     },
-    () => ctx.fxv.doctorBundle(outputPath),
+    (_progress, token) => ctx.fxv.doctorBundle(partialPath, { cancellation: token }),
   );
 
-  const written = fs.existsSync(outputPath);
-  if (!written) {
+  if (!fs.existsSync(partialPath)) {
     if (!result.ok) {
-      handleCommandFailure('Diagnostics Bundle', result, ctx);
+      if (result.failure !== 'cancelled') {
+        handleCommandFailure('Diagnostics Bundle', result, ctx);
+      }
     } else {
       void vscode.window.showErrorMessage('fxv reported success but wrote no diagnostics bundle.');
     }
+    return;
+  }
+  if (!result.ok && result.failure === 'cancelled') {
+    await fs.promises.rm(partialPath, { force: true });
+    return;
+  }
+  try {
+    await fs.promises.rename(partialPath, outputPath);
+  } catch (error) {
+    await fs.promises.rm(partialPath, { force: true });
+    void vscode.window.showErrorMessage(
+      `Could not save diagnostics to ${outputPath}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return;
   }
 

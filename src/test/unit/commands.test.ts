@@ -283,11 +283,12 @@ describe('FxvCommands', () => {
     });
   });
 
-  it('builds the diagnostics bundle with its output path as a flag value', async () => {
+  it('builds the diagnostics bundle with its output path as a flag value and no timeout', async () => {
     expect(await argvOf((fxv) => fxv.doctorBundle('C:\\out dir\\b.zip'))).toEqual({
       argv: ['doctor', 'bundle', '--output', 'C:\\out dir\\b.zip'],
       commandClass: 'read',
       envelope: true,
+      timeoutSeconds: 0,
     });
   });
 

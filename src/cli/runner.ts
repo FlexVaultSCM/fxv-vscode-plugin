@@ -49,6 +49,11 @@ export interface CommandSpec {
    * path, so `--format json` is not appended for them.
    */
   readonly envelope: boolean;
+  /**
+   * Overrides the read/write timeout setting, in seconds. 0 means no timeout,
+   * for slow reads like `doctor bundle` that the user can cancel instead.
+   */
+  readonly timeoutSeconds?: number;
 }
 
 export interface RunOptions {
@@ -280,9 +285,11 @@ export class CliRunner {
     const binary = this.deps.binary();
     const argv = applyGlobalFlags(spec.argv, spec.envelope, spec.positionals ?? []);
     const cwd = this.deps.cwd();
-    const timeoutSeconds = isMutation(spec.commandClass)
-      ? this.deps.writeTimeoutSeconds()
-      : this.deps.readTimeoutSeconds();
+    const timeoutSeconds =
+      spec.timeoutSeconds ??
+      (isMutation(spec.commandClass)
+        ? this.deps.writeTimeoutSeconds()
+        : this.deps.readTimeoutSeconds());
 
     this.deps.log?.debug(`Running ${binary} ${argv.join(' ')}${cwd ? ` in ${cwd}` : ''}.`);
 

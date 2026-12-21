@@ -305,7 +305,14 @@ export class FxvCommands {
    */
   doctorBundle(outputPath: string, run: RunOptions = {}): Promise<RunResult<unknown>> {
     return this.runner.runJson<unknown>(
-      { argv: ['doctor', 'bundle', '--output', outputPath], commandClass: 'read', envelope: true },
+      {
+        argv: ['doctor', 'bundle', '--output', outputPath],
+        commandClass: 'read',
+        envelope: true,
+        // The integrity check scales with the repo, so the read timeout would
+        // kill it exactly when diagnostics are needed. The caller offers Cancel.
+        timeoutSeconds: 0,
+      },
       run,
     );
   }
