@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
 
+import type { BranchInfo } from '../cli/branchTypes';
+import { branchFilterDescription } from '../providers/branchItems';
+
 import { assertSafeToMutate } from '../state/safetyGuards';
 import { withMutationProgress } from '../ui/progress';
 import { handleCommandFailure } from './errorHandler';
@@ -184,4 +187,227 @@ export async function branchNewCommand(
   );
 
   await ctx.statusCache?.refresh({ skipRemoteUpdate: false });
+}
+
+/** Accepts a Branches view element or a bare branch name. */
+export function branchFromArg(arg: unknown): BranchInfo | undefined {
+  if (typeof arg === 'object' && arg !== null && 'branch' in arg) {
+    const inner = (arg as { branch: unknown }).branch;
+    if (typeof inner === 'object' && inner !== null && 'branch_type' in inner) {
+      return inner as BranchInfo;
+    }
+  }
+  return undefined;
+}
+
+async function pickBranch(
+  ctx: CommandContext,
+  placeHolder: string,
+  predicate: (b: BranchInfo) => boolean,
+): Promise<BranchInfo | undefined> {
+  const listResult = await ctx.fxv.branchList({ all: true, includeRetired: true });
+  if (!listResult.ok) {
+    handleCommandFailure('Branch List', listResult, ctx);
+    return undefined;
+  }
+  const candidates = listResult.payload.branches.filter(predicate);
+  if (candidates.length === 0) {
+    void vscode.window.showInformationMessage('No branches to choose from.');
+    return undefined;
+  }
+  const picked = await vscode.window.showQuickPick(
+    candidates.map((b) => ({
+      label: b.branch,
+      description: b.branch_type === 'global' ? 'global' : `owner: ${b.owner ?? 'unknown'}`,
+      branch: b,
+    })),
+    { placeHolder },
+  );
+  return picked?.branch;
+}
+
+export async function branchSwitchToCommand(ctx: CommandContext, arg: unknown): Promise<void> {
+  const branch = branchFromArg(arg);
+  await branchSwitchCommand(ctx, branch?.branch);
+}
+
+export async function branchCopyNameCommand(_ctx: CommandContext, arg: unknown): Promise<void> {
+  const branch = branchFromArg(arg);
+  if (!branch) {
+    return;
+  }
+  await vscode.env.clipboard.writeText(branch.branch);
+  void vscode.window.showInformationMessage(`Copied ${branch.branch} to the clipboard.`);
+}
+
+export async function branchRetireCommand(ctx: CommandContext, arg: unknown): Promise<void> {
+  if (!ctx.rootUri) {
+    void vscode.window.showErrorMessage('No FlexVault workspace is currently open.');
+    return;
+  }
+  const safe = await assertSafeToMutate({ rootUri: ctx.rootUri });
+  if (!safe) {
+    return;
+  }
+  const branch =
+    branchFromArg(arg) ?? (await pickBranch(ctx, 'Select a branch to retire', (b) => !b.retired));
+  if (!branch) {
+    return;
+  }
+  // fxv lets you retire the branch you are on, which leaves the workspace on
+  // a branch that refuses publishes. Switch away first instead.
+  const status = await ctx.fxv.status({ skipRemoteUpdate: true, skipScan: true });
+  if (status.ok && status.payload.current_branch === branch.branch) {
+    void vscode.window.showErrorMessage(
+      `'${branch.branch}' is the current branch. Switch to another branch before retiring it.`,
+    );
+    return;
+  }
+  const isGlobal = branch.branch_type === 'global';
+  const detail = isGlobal
+    ? `'${branch.branch}' is a global branch. Retiring it hides it from everyone and blocks publishes to it. Its history stays readable and it can be restored.`
+    : `Retiring hides '${branch.branch}' from listings and blocks publishes to it. Its history stays readable and it can be restored.`;
+  const confirm = await vscode.window.showWarningMessage(
+    `Retire branch '${branch.branch}'?`,
+    { modal: true, detail },
+    'Retire',
+  );
+  if (confirm !== 'Retire') {
+    return;
+  }
+  const result = await withMutationProgress(`Retiring branch '${branch.branch}'...`, () =>
+    ctx.fxv.branchRetire(branch.branch, isGlobal),
+  );
+  if (!result.ok) {
+    handleCommandFailure('Branch Retire', result, ctx, () => branchRetireCommand(ctx, arg));
+    return;
+  }
+  void vscode.window.showInformationMessage(
+    result.payload.changed
+      ? `Retired branch '${result.payload.branch}'.`
+      : `Branch '${result.payload.branch}' was already retired.`,
+  );
+  ctx.branchProvider?.refresh();
+}
+
+export async function branchRestoreCommand(ctx: CommandContext, arg: unknown): Promise<void> {
+  if (!ctx.rootUri) {
+    void vscode.window.showErrorMessage('No FlexVault workspace is currently open.');
+    return;
+  }
+  const safe = await assertSafeToMutate({ rootUri: ctx.rootUri });
+  if (!safe) {
+    return;
+  }
+  const branch =
+    branchFromArg(arg) ?? (await pickBranch(ctx, 'Select a branch to restore', (b) => b.retired));
+  if (!branch) {
+    return;
+  }
+  const result = await withMutationProgress(`Restoring branch '${branch.branch}'...`, () =>
+    ctx.fxv.branchRestore(branch.branch),
+  );
+  if (!result.ok) {
+    handleCommandFailure('Branch Restore', result, ctx, () => branchRestoreCommand(ctx, arg));
+    return;
+  }
+  void vscode.window.showInformationMessage(
+    result.payload.changed
+      ? `Restored branch '${result.payload.branch}'.`
+      : `Branch '${result.payload.branch}' was not retired.`,
+  );
+  ctx.branchProvider?.refresh();
+}
+
+export async function branchRenameCommand(ctx: CommandContext, arg: unknown): Promise<void> {
+  if (!ctx.rootUri) {
+    void vscode.window.showErrorMessage('No FlexVault workspace is currently open.');
+    return;
+  }
+  const safe = await assertSafeToMutate({ rootUri: ctx.rootUri });
+  if (!safe) {
+    return;
+  }
+  const branch =
+    branchFromArg(arg) ?? (await pickBranch(ctx, 'Select a branch to rename', (b) => !b.retired));
+  if (!branch) {
+    return;
+  }
+  // A user branch's name carries its owner prefix; offer only the part after it.
+  const ownerPrefix = branch.branch_type === 'user' && branch.owner ? `${branch.owner}/` : '';
+  const shortName = branch.branch.startsWith(ownerPrefix)
+    ? branch.branch.slice(ownerPrefix.length)
+    : branch.branch;
+  const input = await vscode.window.showInputBox({
+    prompt: `New name for '${branch.branch}'`,
+    value: shortName,
+    validateInput: (val) => {
+      const trimmed = val.trim();
+      if (trimmed.length === 0) {
+        return 'Branch name cannot be empty.';
+      }
+      if (trimmed === shortName) {
+        return 'Enter a different name.';
+      }
+      return null;
+    },
+  });
+  if (!input || input.trim().length === 0) {
+    return;
+  }
+  const newName = input.trim();
+  const isGlobal = branch.branch_type === 'global';
+  if (isGlobal) {
+    const confirm = await vscode.window.showWarningMessage(
+      `Rename global branch '${branch.branch}' to '${newName}'?`,
+      {
+        modal: true,
+        detail:
+          'Everyone refers to a global branch by name, so this changes it for every workspace.',
+      },
+      'Rename',
+    );
+    if (confirm !== 'Rename') {
+      return;
+    }
+  }
+  const result = await withMutationProgress(`Renaming branch '${branch.branch}'...`, () =>
+    ctx.fxv.branchRename(branch.branch, newName, isGlobal),
+  );
+  if (!result.ok) {
+    handleCommandFailure('Branch Rename', result, ctx, () => branchRenameCommand(ctx, arg));
+    return;
+  }
+  void vscode.window.showInformationMessage(
+    `Renamed '${result.payload.previous_branch}' to '${result.payload.branch}'.`,
+  );
+  ctx.branchProvider?.refresh();
+  await ctx.statusCache?.refresh({ skipRemoteUpdate: true });
+}
+
+export async function branchFilterCommand(ctx: CommandContext): Promise<void> {
+  const provider = ctx.branchProvider;
+  if (!provider) {
+    return;
+  }
+  const current = provider.getFilter();
+  const items = [
+    { label: 'Only my branches', key: 'mineOnly' as const, picked: current.mineOnly },
+    { label: 'Show retired branches', key: 'showRetired' as const, picked: current.showRetired },
+  ];
+  const picked = await vscode.window.showQuickPick(items, {
+    canPickMany: true,
+    placeHolder: 'Filter the Branches view',
+  });
+  if (!picked) {
+    return;
+  }
+  const filter = {
+    mineOnly: picked.some((p) => p.key === 'mineOnly'),
+    showRetired: picked.some((p) => p.key === 'showRetired'),
+  };
+  provider.setFilter(filter);
+  if (ctx.branchTreeView) {
+    ctx.branchTreeView.description = branchFilterDescription(filter);
+  }
 }

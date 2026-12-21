@@ -1,6 +1,11 @@
 import * as assert from 'node:assert';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 import * as vscode from 'vscode';
+
+import { LEDGER_GLOB } from '../../state/ledgerWatch';
 
 const EXTENSION_ID = 'flexvault.flexvault-vscode';
 
@@ -64,4 +69,33 @@ suite('extension activation', () => {
       await vscode.commands.executeCommand('flexvault.snapshot', { id: 'flexvault' });
     });
   });
+});
+
+suite('ledger watch', () => {
+  test("VS Code's watcher reports a branch ledger rewrite", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fxv-ledger-'));
+    const ledgers = path.join(root, '.fxv_workspace', 'published_repo', 'ledgers');
+    fs.mkdirSync(ledgers, { recursive: true });
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(root), LEDGER_GLOB),
+    );
+    try {
+      const seen = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no watcher event')), 10_000);
+        const done = (): void => {
+          clearTimeout(timer);
+          resolve();
+        };
+        watcher.onDidCreate(done);
+        watcher.onDidChange(done);
+      });
+      // Give the watcher a moment to start before writing.
+      await new Promise((r) => setTimeout(r, 1000));
+      fs.writeFileSync(path.join(ledgers, 'branch.ledger'), 'x');
+      await seen;
+    } finally {
+      watcher.dispose();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }).timeout(15_000);
 });

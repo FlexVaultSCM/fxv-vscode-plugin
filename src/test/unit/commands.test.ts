@@ -274,6 +274,69 @@ describe('FxvCommands', () => {
     });
   });
 
+  it('builds a two-revision diff with the glob and spec as positionals', async () => {
+    expect(await argvOf((fxv) => fxv.diffRevisions('main.0', 'feat.1'))).toEqual({
+      argv: ['diff'],
+      positionals: ['**', 'main.0,feat.1'],
+      commandClass: 'read',
+      envelope: true,
+    });
+  });
+
+  it('builds the diagnostics bundle with its output path as a flag value and no timeout', async () => {
+    expect(await argvOf((fxv) => fxv.doctorBundle('C:\\out dir\\b.zip'))).toEqual({
+      argv: ['doctor', 'bundle', '--output', 'C:\\out dir\\b.zip'],
+      commandClass: 'read',
+      envelope: true,
+      timeoutSeconds: 0,
+    });
+  });
+
+  it('builds edits, polling form included', async () => {
+    expect(await argvOf((fxv) => fxv.edits())).toEqual({
+      argv: ['edits'],
+      commandClass: 'read',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.edits({ skipRemoteUpdate: true }))).toEqual({
+      argv: ['edits', '--skip-remote-update'],
+      commandClass: 'read',
+      envelope: true,
+    });
+  });
+
+  it('builds retire, restore and rename', async () => {
+    expect(await argvOf((fxv) => fxv.branchRetire('alice/old'))).toEqual({
+      argv: ['branch', 'retire'],
+      positionals: ['alice/old'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRetire('release', true))).toEqual({
+      argv: ['branch', 'retire', '--force'],
+      positionals: ['release'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRestore('alice/old'))).toEqual({
+      argv: ['branch', 'restore'],
+      positionals: ['alice/old'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRename('alice/a', 'b'))).toEqual({
+      argv: ['branch', 'rename'],
+      positionals: ['alice/a', 'b'],
+      commandClass: 'write',
+      envelope: true,
+    });
+    expect(await argvOf((fxv) => fxv.branchRename('rel', 'rel2', true))).toEqual({
+      argv: ['branch', 'rename', '--force'],
+      positionals: ['rel', 'rel2'],
+      commandClass: 'write',
+      envelope: true,
+    });
+  });
   it('builds the fetch command', async () => {
     expect(await argvOf((fxv) => fxv.fetch())).toEqual({
       argv: ['fetch'],

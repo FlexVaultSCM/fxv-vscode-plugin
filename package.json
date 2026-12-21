@@ -201,6 +201,78 @@
         "title": "Refresh History",
         "category": "FlexVault",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "flexvault.branchSwitchTo",
+        "title": "Switch to Branch",
+        "category": "FlexVault",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "flexvault.branchCopyName",
+        "title": "Copy Branch Name",
+        "category": "FlexVault"
+      },
+      {
+        "command": "flexvault.branchRetire",
+        "title": "Retire Branch...",
+        "category": "FlexVault"
+      },
+      {
+        "command": "flexvault.branchRestore",
+        "title": "Restore Branch...",
+        "category": "FlexVault"
+      },
+      {
+        "command": "flexvault.branchRename",
+        "title": "Rename Branch...",
+        "category": "FlexVault"
+      },
+      {
+        "command": "flexvault.branchFilter",
+        "title": "Filter Branches...",
+        "category": "FlexVault",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "flexvault.branchRefresh",
+        "title": "Refresh Branches",
+        "category": "FlexVault",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flexvault.branchCompare",
+        "title": "Compare with Current Branch...",
+        "category": "FlexVault",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "flexvault.compareOpenFile",
+        "title": "Open Comparison Diff",
+        "category": "FlexVault"
+      },
+      {
+        "command": "flexvault.compareSwap",
+        "title": "Swap Comparison Sides",
+        "category": "FlexVault",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "flexvault.compareClear",
+        "title": "Clear Comparison",
+        "category": "FlexVault",
+        "icon": "$(close)"
+      },
+      {
+        "command": "flexvault.compareRefresh",
+        "title": "Refresh Comparison",
+        "category": "FlexVault",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flexvault.diagnosticsBundle",
+        "title": "Save Diagnostics Bundle...",
+        "category": "FlexVault"
       }
     ],
     "menus": {
@@ -290,6 +362,36 @@
           "command": "flexvault.historyRefresh",
           "when": "view == flexvaultHistory",
           "group": "navigation@2"
+        },
+        {
+          "command": "flexvault.branchNew",
+          "when": "view == flexvaultBranches && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "navigation@0"
+        },
+        {
+          "command": "flexvault.branchFilter",
+          "when": "view == flexvaultBranches",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flexvault.branchRefresh",
+          "when": "view == flexvaultBranches",
+          "group": "navigation@2"
+        },
+        {
+          "command": "flexvault.compareSwap",
+          "when": "view == flexvaultCompare",
+          "group": "navigation@0"
+        },
+        {
+          "command": "flexvault.compareRefresh",
+          "when": "view == flexvaultCompare",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flexvault.compareClear",
+          "when": "view == flexvaultCompare",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -307,6 +409,46 @@
           "command": "flexvault.historyCopyRevision",
           "when": "view == flexvaultHistory && viewItem == flexvaultHistoryCommit",
           "group": "1_history@3"
+        },
+        {
+          "command": "flexvault.branchSwitchTo",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active$/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "inline@1"
+        },
+        {
+          "command": "flexvault.branchSwitchTo",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active$/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "1_branch@1"
+        },
+        {
+          "command": "flexvault.branchCopyName",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\./",
+          "group": "1_branch@2"
+        },
+        {
+          "command": "flexvault.branchRename",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "2_manage@1"
+        },
+        {
+          "command": "flexvault.branchRetire",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active$/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "2_manage@2"
+        },
+        {
+          "command": "flexvault.branchRestore",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.retired/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "group": "2_manage@3"
+        },
+        {
+          "command": "flexvault.branchCompare",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.(active|retired)$/",
+          "group": "inline@0"
+        },
+        {
+          "command": "flexvault.branchCompare",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.(active|retired)$/",
+          "group": "1_branch@3"
         }
       ],
       "commandPalette": [
@@ -405,6 +547,58 @@
         {
           "command": "flexvault.historyRefresh",
           "when": "flexvault.enabled"
+        },
+        {
+          "command": "flexvault.branchSwitchTo",
+          "when": "false"
+        },
+        {
+          "command": "flexvault.branchCopyName",
+          "when": "false"
+        },
+        {
+          "command": "flexvault.branchRetire",
+          "when": "flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible"
+        },
+        {
+          "command": "flexvault.branchRestore",
+          "when": "flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible"
+        },
+        {
+          "command": "flexvault.branchRename",
+          "when": "flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible"
+        },
+        {
+          "command": "flexvault.branchFilter",
+          "when": "flexvault.enabled"
+        },
+        {
+          "command": "flexvault.branchRefresh",
+          "when": "flexvault.enabled"
+        },
+        {
+          "command": "flexvault.branchCompare",
+          "when": "flexvault.enabled"
+        },
+        {
+          "command": "flexvault.compareOpenFile",
+          "when": "false"
+        },
+        {
+          "command": "flexvault.compareSwap",
+          "when": "flexvault.comparing"
+        },
+        {
+          "command": "flexvault.compareClear",
+          "when": "flexvault.comparing"
+        },
+        {
+          "command": "flexvault.compareRefresh",
+          "when": "flexvault.comparing"
+        },
+        {
+          "command": "flexvault.diagnosticsBundle",
+          "when": "flexvault.enabled"
         }
       ]
     },
@@ -414,6 +608,16 @@
           "id": "flexvaultHistory",
           "name": "History",
           "when": "flexvault.enabled"
+        },
+        {
+          "id": "flexvaultBranches",
+          "name": "Branches",
+          "when": "flexvault.enabled"
+        },
+        {
+          "id": "flexvaultCompare",
+          "name": "Compare",
+          "when": "flexvault.enabled && flexvault.comparing"
         }
       ]
     },
@@ -542,6 +746,11 @@
           "default": "info",
           "scope": "window",
           "description": "Verbosity of the FlexVault output channel."
+        },
+        "flexvault.showOtherWorkspaceEdits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Mark files that other workspaces have changed in unpublished drafts, as reported by fxv edits. Needs a repository whose workspaces share edit state (not local-only or file://)."
         }
       }
     },
@@ -594,6 +803,16 @@
           "dark": "#8C8C8C",
           "highContrast": "#A7A8A9",
           "highContrastLight": "#8e8e90"
+        }
+      },
+      {
+        "id": "flexvault.otherEditsResourceForeground",
+        "description": "Color for files other FlexVault workspaces are editing in unpublished drafts.",
+        "defaults": {
+          "light": "#6f42c1",
+          "dark": "#b180d7",
+          "highContrast": "#b180d7",
+          "highContrastLight": "#6f42c1"
         }
       }
     ]

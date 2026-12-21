@@ -73,9 +73,25 @@ describe('HistoryTreeProvider', () => {
     const children = await provider.getChildren();
 
     expect(fxv.history).toHaveBeenCalledWith({ count: 50 });
-    expect(fxv.status).toHaveBeenCalledWith({ skipRemoteUpdate: true });
+    expect(fxv.status).toHaveBeenCalledWith({ skipRemoteUpdate: true, skipScan: true });
     expect(children).toHaveLength(1);
     expect((children[0] as CommitElement).spec).toBe('main.11');
+  });
+
+  it("reuses the extension's status instead of running fxv status", async () => {
+    fxv.history.mockResolvedValue({ ok: true, payload: { entries: [] } });
+    const cached = { head_commit: { state: 'empty_branch', branch: 'main' } };
+    provider = new HistoryTreeProvider(
+      fxv as unknown as FxvCommands,
+      () => 50,
+      undefined,
+      'all',
+      () => cached as never,
+    );
+
+    await provider.getChildren();
+
+    expect(fxv.status).not.toHaveBeenCalled();
   });
 
   it('marks the published revision as Synced when the head sits exactly there, with no draft', async () => {

@@ -3,22 +3,31 @@ import * as vscode from 'vscode';
 
 import { FxvCommands } from './cli/commands';
 import { CliDiscovery } from './cli/discovery';
+import { EXIT_CODES } from './cli/envelope';
 import { describeLockHolder, parseLockHolder } from './cli/lockErrors';
 import { CliRunner } from './cli/runner';
 import { SUPPORTED_CLI_RANGE, VersionGuard } from './cli/versionGuard';
 import { WorkspaceRoots } from './cli/workspace';
 import { registerCommands } from './commands';
+import { notifyClientUpgradeRequired } from './commands/errorHandler';
 import { historyFilterDescription } from './commands/history';
 import { LINKS, type LinkName } from './links';
 import { ContentCache } from './providers/contentCache';
 import { FxvContentProvider, FXV_SCHEME } from './providers/contentProvider';
 import type { HistoryTreeElement } from './providers/historyItems';
 import { HistoryTreeProvider, type HistoryFilter } from './providers/historyTree';
+import type { BranchElement } from './providers/branchItems';
+import { BranchTreeProvider } from './providers/branchTree';
+import type { CompareFileElement } from './providers/compareItems';
+import { CompareTreeProvider } from './providers/compareTree';
 import { FlexVaultDecorationProvider } from './scm/decorations';
+import { OtherEditsDecorationProvider } from './scm/otherEdits';
 import { FlexVaultScmProvider } from './scm/provider';
 import { ContextKeys } from './state/contextKeys';
 import { FetchCoordinator } from './state/fetchCoordinator';
 import { RecoveryManager } from './state/recovery';
+import { LEDGER_GLOB, LedgerWatch } from './state/ledgerWatch';
+import type { StatusPayload } from './cli/types.generated';
 import { StatusCache } from './state/statusCache';
 import { Log } from './ui/log';
 import { StatusBar } from './ui/statusBar';
@@ -70,6 +79,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // events while the repo stays unreadable) don't stack duplicate popups.
   let statusErrorNotified = false;
 
+  // Mirrors the runner's mutation queue, for watchers that defer to it.
+  let cliBusy = false;
   const runner = new CliRunner({
     binary: () => discovery.locate().path,
     cwd: () => roots.primary()?.path,
@@ -78,12 +89,15 @@ export function activate(context: vscode.ExtensionContext): void {
     versionGuard,
     log,
     onBusyChanged: (busy) => {
+      cliBusy = busy;
       void contextKeys.setBusy(busy);
       scmProvider?.setBusy(busy);
       // History only moves on a write command, so refresh once the mutation
       // queue drains rather than on every debounced status read.
       if (!busy) {
         historyProvider.refresh();
+        branchProvider.refresh();
+        compareProvider.refresh();
       }
     },
     onPossiblyInterrupted: (reason) => {
@@ -104,12 +118,30 @@ export function activate(context: vscode.ExtensionContext): void {
     () => numberSetting('historyLimit', 50, 1),
     log,
     normalizedFilter,
+    () => statusCache?.status,
   );
   const historyTreeView = vscode.window.createTreeView<HistoryTreeElement>('flexvaultHistory', {
     treeDataProvider: historyProvider,
   });
   historyTreeView.description = historyFilterDescription(normalizedFilter);
   context.subscriptions.push(historyProvider, historyTreeView);
+
+  const branchProvider = new BranchTreeProvider(fxv, log, undefined, () => statusCache?.status);
+  const branchTreeView = vscode.window.createTreeView<BranchElement>('flexvaultBranches', {
+    treeDataProvider: branchProvider,
+  });
+  context.subscriptions.push(branchProvider, branchTreeView);
+
+  const compareProvider = new CompareTreeProvider(
+    fxv,
+    (comparing) => void contextKeys.setComparing(comparing),
+    log,
+  );
+  const compareTreeView = vscode.window.createTreeView<CompareFileElement>('flexvaultCompare', {
+    treeDataProvider: compareProvider,
+  });
+  compareProvider.attachView(compareTreeView);
+  context.subscriptions.push(compareProvider, compareTreeView);
 
   const teardownRoot = () => {
     for (const d of rootSubscriptions) {
@@ -136,6 +168,9 @@ export function activate(context: vscode.ExtensionContext): void {
     // and statusCache below; without this it keeps showing the previous
     // root's commits until some unrelated event happens to trigger a refresh.
     historyProvider.refresh();
+    branchProvider.refresh();
+    // A comparison belongs to the previous root's repo.
+    compareProvider.setComparison(undefined);
 
     if (!primary) {
       void contextKeys.setEnabled(false);
@@ -148,6 +183,52 @@ export function activate(context: vscode.ExtensionContext): void {
 
     decorationProvider = new FlexVaultDecorationProvider();
     rootSubscriptions.push(vscode.window.registerFileDecorationProvider(decorationProvider));
+
+    const otherEdits = new OtherEditsDecorationProvider(
+      fxv,
+      primary.path,
+      () => booleanSetting('showOtherWorkspaceEdits', true),
+      log,
+    );
+    rootSubscriptions.push(otherEdits, vscode.window.registerFileDecorationProvider(otherEdits));
+    // Other workspaces' edits only change on a fetch or a publish, not on a
+    // local save, so this refreshes there rather than on every status read.
+    void otherEdits.refresh();
+    let lastHead: string | undefined;
+
+    const ledgerWatch = new LedgerWatch({
+      subscribe: (onEvent) => {
+        const watcher = vscode.workspace.createFileSystemWatcher(
+          new vscode.RelativePattern(rootUri, LEDGER_GLOB),
+        );
+        const subs = [
+          watcher.onDidCreate(onEvent),
+          watcher.onDidChange(onEvent),
+          watcher.onDidDelete(onEvent),
+        ];
+        return () => {
+          subs.forEach((d) => d.dispose());
+          watcher.dispose();
+        };
+      },
+      isBusy: () => cliBusy,
+      onLedgerChanged: () => {
+        log?.debug('A branch ledger changed outside the extension; refreshing.');
+        void otherEdits.refresh();
+        statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
+        historyProvider.refresh();
+        branchProvider.refresh();
+        compareProvider.refresh();
+      },
+    });
+    rootSubscriptions.push(ledgerWatch);
+    rootSubscriptions.push(
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('flexvault.showOtherWorkspaceEdits')) {
+          void otherEdits.refresh();
+        }
+      }),
+    );
 
     statusCache = new StatusCache(fxv, rootUri, {
       getDebounceMs: () => numberSetting('refreshDebounceMs', 300),
@@ -171,11 +252,13 @@ export function activate(context: vscode.ExtensionContext): void {
             }
           });
       },
-      onStatusError: (msg) => {
+      onStatusError: (msg, exitCode) => {
         void contextKeys.setStatusError(true);
         statusBar.showError(msg);
         scmProvider?.setError(true);
-        if (!statusErrorNotified) {
+        if (exitCode === EXIT_CODES.clientUpgradeRequired) {
+          notifyClientUpgradeRequired(msg, log);
+        } else if (!statusErrorNotified) {
           statusErrorNotified = true;
           void vscode.window.showErrorMessage(`FlexVault: ${msg}`, 'Show Log').then((action) => {
             if (action === 'Show Log') {
@@ -193,6 +276,14 @@ export function activate(context: vscode.ExtensionContext): void {
     rootSubscriptions.push(
       statusCache.onDidChangeStatus((status) => {
         decorationProvider?.update(status, rootUri);
+        // History and Branches read this status rather than running their
+        // own, so they refresh when it reports a new branch or head.
+        const head = status ? headKey(status) : undefined;
+        if (head !== lastHead) {
+          lastHead = head;
+          historyProvider.refresh();
+          branchProvider.refresh();
+        }
         void contextKeys.updateFromStatus(status);
         if (status) {
           scmProvider?.setError(false);
@@ -264,9 +355,13 @@ export function activate(context: vscode.ExtensionContext): void {
       isBlocked: () => versionGuard.blocked,
       onFetchSuccess: (payload) => {
         log?.info(`Background fetch completed: ${payload.bytes_downloaded} bytes downloaded.`);
+        // Edit state moves with every fetch, even one that brings no revisions.
+        void otherEdits.refresh();
         if (payload.bytes_downloaded > 0) {
           statusCache?.scheduleRefresh({ debounce: true, skipRemoteUpdate: true });
           historyProvider.refresh();
+          branchProvider.refresh();
+          compareProvider.refresh();
         }
       },
       onFetchError: (err) => {
@@ -351,6 +446,9 @@ export function activate(context: vscode.ExtensionContext): void {
       contentCache,
       historyTreeView,
       historyProvider,
+      branchTreeView,
+      branchProvider,
+      compareProvider,
       log,
       context,
       rootUri: roots.primary() ? vscode.Uri.file(roots.primary()!.path) : undefined,
@@ -407,4 +505,9 @@ function openLink(name: LinkName): Thenable<boolean> {
 export function deactivate(): void {
   log?.info('FlexVault deactivated.');
   log = undefined;
+}
+
+/** Changes when the workspace moves to another branch or revision. */
+function headKey(status: StatusPayload): string {
+  return `${status.current_branch}\u0000${JSON.stringify(status.head_commit)}`;
 }

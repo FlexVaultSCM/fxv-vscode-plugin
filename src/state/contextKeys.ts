@@ -39,6 +39,10 @@ export class ContextKeys {
     await this.updateKey('flexvault.interrupted', interrupted);
   }
 
+  async setComparing(comparing: boolean): Promise<void> {
+    await this.updateKey('flexvault.comparing', comparing);
+  }
+
   async setHeadState(
     headState: 'empty_branch' | 'unparented_draft' | 'parented_draft' | undefined,
   ): Promise<void> {

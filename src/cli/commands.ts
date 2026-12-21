@@ -4,8 +4,12 @@ import type {
   BranchListPayload,
   BranchNewOptions,
   BranchNewPayload,
+  BranchRenamePayload,
+  BranchRetirePayload,
 } from './branchTypes';
 import type { CliRunner, RawResult, RunOptions, RunResult } from './runner';
+import type { DiffPayload } from './diffTypes';
+import type { EditsPayload } from './editsTypes';
 
 export interface IntegrationRegisterOptions {
   /** Workspace path to associate the registration with. */
@@ -35,6 +39,8 @@ export type {
   BranchListPayload,
   BranchNewOptions,
   BranchNewPayload,
+  BranchRenamePayload,
+  BranchRetirePayload,
 };
 
 /**
@@ -277,6 +283,55 @@ export class FxvCommands {
     );
   }
 
+  /**
+   * Other workspaces' unpublished edits under the workspace root, as
+   * `fxv edits`. `skipRemoteUpdate` reads the listing the last fetch kept and
+   * sends no request, which is what polling should use.
+   */
+  edits(
+    options: { skipRemoteUpdate?: boolean } = {},
+    run: RunOptions = {},
+  ): Promise<RunResult<EditsPayload>> {
+    const argv = ['edits'];
+    if (options.skipRemoteUpdate) {
+      argv.push('--skip-remote-update');
+    }
+    return this.runner.runJson<EditsPayload>({ argv, commandClass: 'read', envelope: true }, run);
+  }
+
+  /**
+   * Writes a diagnostics zip (doctor report, recent logs, redacted config)
+   * to `outputPath`, as `fxv doctor bundle --output <path>`.
+   */
+  doctorBundle(outputPath: string, run: RunOptions = {}): Promise<RunResult<unknown>> {
+    return this.runner.runJson<unknown>(
+      {
+        argv: ['doctor', 'bundle', '--output', outputPath],
+        commandClass: 'read',
+        envelope: true,
+        // The integrity check scales with the repo, so the read timeout would
+        // kill it exactly when diagnostics are needed. The caller offers Cancel.
+        timeoutSeconds: 0,
+      },
+      run,
+    );
+  }
+  /** Files changed between two revisions, as `fxv diff '**' <left>,<right>`. */
+  diffRevisions(
+    left: string,
+    right: string,
+    run: RunOptions = {},
+  ): Promise<RunResult<DiffPayload>> {
+    return this.runner.runJson<DiffPayload>(
+      {
+        argv: ['diff'],
+        positionals: ['**', `${left},${right}`],
+        commandClass: 'read',
+        envelope: true,
+      },
+      run,
+    );
+  }
   branchList(
     options: BranchListOptions = {},
     run: RunOptions = {},
@@ -323,6 +378,40 @@ export class FxvCommands {
     }
     return this.runner.runJson<BranchNewPayload>(
       { argv, positionals: [options.name], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  /** `force` is required for a global branch, which retiring hides from everyone. */
+  branchRetire(
+    branch: string,
+    force = false,
+    run: RunOptions = {},
+  ): Promise<RunResult<BranchRetirePayload>> {
+    const argv = force ? ['branch', 'retire', '--force'] : ['branch', 'retire'];
+    return this.runner.runJson<BranchRetirePayload>(
+      { argv, positionals: [branch], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  branchRestore(branch: string, run: RunOptions = {}): Promise<RunResult<BranchRetirePayload>> {
+    return this.runner.runJson<BranchRetirePayload>(
+      { argv: ['branch', 'restore'], positionals: [branch], commandClass: 'write', envelope: true },
+      run,
+    );
+  }
+
+  /** `force` is required for a global branch, which everyone refers to by name. */
+  branchRename(
+    branch: string,
+    newName: string,
+    force = false,
+    run: RunOptions = {},
+  ): Promise<RunResult<BranchRenamePayload>> {
+    const argv = force ? ['branch', 'rename', '--force'] : ['branch', 'rename'];
+    return this.runner.runJson<BranchRenamePayload>(
+      { argv, positionals: [branch, newName], commandClass: 'write', envelope: true },
       run,
     );
   }
