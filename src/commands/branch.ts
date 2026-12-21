@@ -245,9 +245,22 @@ export async function branchRetireCommand(ctx: CommandContext, arg: unknown): Pr
     void vscode.window.showErrorMessage('No FlexVault workspace is currently open.');
     return;
   }
+  const safe = await assertSafeToMutate({ rootUri: ctx.rootUri });
+  if (!safe) {
+    return;
+  }
   const branch =
     branchFromArg(arg) ?? (await pickBranch(ctx, 'Select a branch to retire', (b) => !b.retired));
   if (!branch) {
+    return;
+  }
+  // fxv lets you retire the branch you are on, which leaves the workspace on
+  // a branch that refuses publishes. Switch away first instead.
+  const status = await ctx.fxv.status({ skipRemoteUpdate: true, skipScan: true });
+  if (status.ok && status.payload.current_branch === branch.branch) {
+    void vscode.window.showErrorMessage(
+      `'${branch.branch}' is the current branch. Switch to another branch before retiring it.`,
+    );
     return;
   }
   const isGlobal = branch.branch_type === 'global';
@@ -280,6 +293,10 @@ export async function branchRetireCommand(ctx: CommandContext, arg: unknown): Pr
 export async function branchRestoreCommand(ctx: CommandContext, arg: unknown): Promise<void> {
   if (!ctx.rootUri) {
     void vscode.window.showErrorMessage('No FlexVault workspace is currently open.');
+    return;
+  }
+  const safe = await assertSafeToMutate({ rootUri: ctx.rootUri });
+  if (!safe) {
     return;
   }
   const branch =

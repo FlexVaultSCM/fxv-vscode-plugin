@@ -432,7 +432,7 @@
         },
         {
           "command": "flexvault.branchRetire",
-          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
+          "when": "view == flexvaultBranches && viewItem =~ /^flexvaultBranch\\.active$/ && flexvault.enabled && !flexvault.busy && !flexvault.interrupted && !flexvault.cliIncompatible",
           "group": "2_manage@2"
         },
         {
