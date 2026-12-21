@@ -73,15 +73,17 @@ suite('extension activation', () => {
 
 suite('ledger watch', () => {
   test("VS Code's watcher reports a branch ledger rewrite", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fxv-ledger-'));
+    // realpath: macOS tmpdir is a symlink, and FSEvents reports the resolved path.
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fxv-ledger-')));
     const ledgers = path.join(root, '.fxv_workspace', 'published_repo', 'ledgers');
     fs.mkdirSync(ledgers, { recursive: true });
     const watcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(root), LEDGER_GLOB),
     );
+    let writer: ReturnType<typeof setInterval> | undefined;
     try {
       const seen = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('no watcher event')), 10_000);
+        const timer = setTimeout(() => reject(new Error('no watcher event')), 20_000);
         const done = (): void => {
           clearTimeout(timer);
           resolve();
@@ -89,13 +91,17 @@ suite('ledger watch', () => {
         watcher.onDidCreate(done);
         watcher.onDidChange(done);
       });
-      // Give the watcher a moment to start before writing.
-      await new Promise((r) => setTimeout(r, 1000));
-      fs.writeFileSync(path.join(ledgers, 'branch.ledger'), 'x');
+      // The watcher can take a few seconds to start on a busy runner, so keep
+      // rewriting the ledger until an event arrives instead of writing once.
+      let n = 0;
+      const write = (): void => fs.writeFileSync(path.join(ledgers, 'branch.ledger'), String(n++));
+      write();
+      writer = setInterval(write, 1000);
       await seen;
     } finally {
+      clearInterval(writer);
       watcher.dispose();
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }).timeout(15_000);
+  }).timeout(25_000);
 });
